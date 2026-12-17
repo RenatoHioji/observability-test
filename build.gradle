@@ -1,0 +1,64 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.4.2' apply false
+    id 'io.spring.dependency-management' version '1.1.7' apply false
+}
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'org.springframework.boot'
+    apply plugin: 'io.spring.dependency-management'
+
+    group = 'com.example.tracetest'
+    version = '0.0.1-SNAPSHOT'
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(21)
+        }
+    }
+
+    repositories {
+        mavenCentral()
+    }
+
+    configurations {
+        otelAgent
+    }
+
+    dependencies {
+        otelAgent 'io.opentelemetry.javaagent:opentelemetry-javaagent:2.12.0'
+        implementation platform('io.opentelemetry:opentelemetry-bom:1.46.0')
+        implementation 'io.opentelemetry:opentelemetry-api'
+        implementation 'io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations:2.12.0'
+        testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    }
+
+    tasks.named('bootRun') {
+        doFirst {
+            def agentJar = configurations.otelAgent.singleFile
+            jvmArgs(
+                "-javaagent:${agentJar.absolutePath}",
+                "-Dotel.service.name=${project.name}",
+                "-Dotel.resource.attributes=service.namespace=trace-test,deployment.environment.name=local,service.version=${project.version}",
+                "-Dotel.exporter.otlp.endpoint=http://localhost:4318",
+                "-Dotel.exporter.otlp.protocol=http/protobuf",
+                "-Dotel.metrics.exporter=none",
+                "-Dotel.logs.exporter=none",
+                "-Dotel.instrumentation.jdbc.statement-sanitizer.enabled=false",
+                "-Dotel.instrumentation.hikaricp.enabled=false"
+            )
+        }
+    }
+
+    // Convenience task to copy the OpenTelemetry Java Agent JAR locally if you want to run from an IDE
+    tasks.register('copyOtelAgent', Copy) {
+        from configurations.otelAgent
+        into rootProject.layout.buildDirectory.dir('otel')
+        rename { 'opentelemetry-javaagent.jar' }
+    }
+
+    tasks.named('test') {
+        useJUnitPlatform()
+    }
+}
